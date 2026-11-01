@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 
 interface OrderRecord {
     id: string;
@@ -45,6 +45,29 @@ export default function BillingHistoryPage() {
     // Pagination
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(15);
+
+    // Custom In-App Delete Modal State
+    const [deleteTarget, setDeleteTarget] = useState<{ id: string; invoiceNo: string } | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+
+    const confirmDelete = async () => {
+        if (!deleteTarget || isDeleting) return;
+        setIsDeleting(true);
+        try {
+            const res = await fetch(`/api/orders/${deleteTarget.id}?hardDelete=true`, { method: 'DELETE' });
+            const data = await res.json();
+            if (data.success) {
+                setDeleteTarget(null);
+                fetchHistory();
+            } else {
+                alert(data.error || 'Failed to delete bill');
+            }
+        } catch {
+            alert('Error deleting bill');
+        } finally {
+            setIsDeleting(false);
+        }
+    };
 
     const fetchHistory = useCallback(async () => {
         try {
@@ -194,7 +217,7 @@ export default function BillingHistoryPage() {
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full text-xs">
+                        <table className="w-full text-xs min-w-[680px]">
                             <thead className="bg-zinc-50 border-b border-zinc-200/80 text-zinc-500 uppercase tracking-wider font-semibold">
                                 <tr>
                                     <th className="py-3 px-4 text-left">Bill No / Inv</th>
@@ -203,7 +226,7 @@ export default function BillingHistoryPage() {
                                     <th className="py-3 px-4 text-left">Customer</th>
                                     <th className="py-3 px-4 text-center">Payment</th>
                                     <th className="py-3 px-4 text-right">Amount (₹)</th>
-                                    <th className="py-3 px-4 text-center">Actions</th>
+                                    <th className="py-3 px-3 text-center whitespace-nowrap w-24">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-zinc-100 bg-white">
@@ -237,7 +260,7 @@ export default function BillingHistoryPage() {
                                                 <span className="text-[10px] text-zinc-400 block font-mono">{timeStr}</span>
                                             </td>
 
-                                            <td className="py-3 px-4 text-center">
+                                            <td className="py-3 px-3 text-center whitespace-nowrap">
                                                 <span className="px-2 py-0.5 bg-zinc-100 font-bold text-zinc-700 rounded text-[11px]">
                                                     {record.tableCode}
                                                 </span>
@@ -268,28 +291,29 @@ export default function BillingHistoryPage() {
 
                                             <td className="py-3 px-4 text-center">
                                                 <div className="flex items-center justify-center gap-1.5">
-                                                    {/* EDIT BILL */}
-                                                    <button
-                                                        onClick={() => router.push(`/billing/pos/${record.tableId}?orderId=${record.id}`)}
-                                                        className="px-2.5 py-1 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-[11px] font-semibold rounded-lg transition-all flex items-center gap-1 cursor-pointer"
-                                                        title="Modify items on this bill"
-                                                    >
-                                                        <svg className="w-3 h-3 text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                                        </svg>
-                                                        <span>Edit</span>
-                                                    </button>
-
-                                                    {/* REPRINT BILL */}
+                                                    {/* VIEW BILL */}
                                                     <button
                                                         onClick={() => router.push(`/billing/pos/${record.tableId}/bill/${record.id}`)}
                                                         className="px-2.5 py-1 bg-[#065F46] hover:bg-[#044E39] text-white text-[11px] font-semibold rounded-lg shadow-2xs transition-all flex items-center gap-1 cursor-pointer"
-                                                        title="Reprint thermal receipt"
+                                                        title="View bill invoice"
                                                     >
                                                         <svg className="w-3 h-3 text-emerald-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                                                         </svg>
-                                                        <span>Reprint</span>
+                                                        <span>View</span>
+                                                    </button>
+
+                                                    {/* DELETE / VOID BILL */}
+                                                    <button
+                                                        onClick={() => setDeleteTarget({ id: record.id, invoiceNo: record.invoiceNo })}
+                                                        className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold rounded-lg border border-rose-200/60 transition-all flex items-center gap-1 cursor-pointer"
+                                                        title="Delete/Void bill"
+                                                    >
+                                                        <svg className="w-3 h-3 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                        </svg>
+                                                        <span>Delete</span>
                                                     </button>
                                                 </div>
                                             </td>
@@ -369,7 +393,54 @@ export default function BillingHistoryPage() {
                     </div>
                 )}
             </div>
+            {/* IN-APP CUSTOM CONFIRMATION POPUP */}
+            <AnimatePresence>
+                {deleteTarget && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+                        <motion.div
+                            initial={{ scale: 0.95, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            exit={{ scale: 0.95, opacity: 0 }}
+                            className="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 border border-zinc-100 space-y-4"
+                        >
+                            <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                    </svg>
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-bold text-zinc-900">Delete / Void Bill</h3>
+                                    <p className="text-xs text-zinc-500 font-mono">{deleteTarget.invoiceNo}</p>
+                                </div>
+                            </div>
 
+                            <p className="text-xs text-zinc-600 leading-relaxed">
+                                Are you sure you want to permanently delete and void this bill? It will be removed from your total sales revenue and sales ledger.
+                            </p>
+
+                            <div className="flex items-center justify-end gap-2.5 pt-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setDeleteTarget(null)}
+                                    disabled={isDeleting}
+                                    className="px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-semibold rounded-lg transition-all"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={confirmDelete}
+                                    disabled={isDeleting}
+                                    className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-sm"
+                                >
+                                    {isDeleting ? 'Deleting...' : 'Confirm Delete'}
+                                </button>
+                            </div>
+                        </motion.div>
+                    </div>
+                )}
+            </AnimatePresence>
         </div>
     );
 }

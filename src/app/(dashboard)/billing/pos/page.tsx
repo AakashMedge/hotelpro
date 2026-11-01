@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // ============================================
@@ -20,6 +21,7 @@ interface TableData {
         grandTotal: number;
         itemCount: number;
         createdAt: string;
+        status?: string;
     };
 }
 
@@ -34,6 +36,7 @@ const getTimeAgo = (dateStr: string) => {
 };
 
 export default function BillingPOSPage() {
+    const searchParams = useSearchParams();
     const [tables, setTables] = useState<TableData[]>([]);
     const [loading, setLoading] = useState(true);
     const [activeFilter, setActiveFilter] = useState<FilterType>('ALL');
@@ -44,20 +47,21 @@ export default function BillingPOSPage() {
 
     const fetchTables = useCallback(async () => {
         try {
-            const [tablesRes, ordersRes] = await Promise.all([
-                fetch(`/api/tables?t=${Date.now()}`),
-                fetch(`/api/orders?status=NEW,PREPARING,READY,SERVED,BILL_REQUESTED&t=${Date.now()}`),
-            ]);
-            const [tablesData, ordersData] = await Promise.all([tablesRes.json(), ordersRes.json()]);
+            const tablesRes = await fetch(`/api/tables?t=${Date.now()}`, { cache: 'no-store' });
+            const tablesData = await tablesRes.json();
 
             if (tablesData.success) {
-                const orders = ordersData.orders || [];
                 const mapped: TableData[] = tablesData.tables.map((t: Record<string, unknown>) => {
-                    const order = orders.find((o: Record<string, unknown>) => o.tableId === t.id || o.tableCode === t.tableCode);
+                    // Use the activeOrder already embedded in the tables API response.
+                    // The tables API already filters out CLOSED/CANCELLED orders at the DB level,
+                    // so this is always accurate — no stale state possible.
+                    const embeddedOrder = (t.activeOrder as Record<string, unknown> | null) || null;
+
                     let draftCount = 0;
-                    if (typeof window !== 'undefined') {
+                    if (typeof window !== 'undefined' && !embeddedOrder) {
+                        // Only show draft badge if there's no active DB order
                         try {
-                            const saved = localStorage.getItem(`hotelpro_draft_cart_${t.id}`);
+                            const saved = localStorage.getItem(`hotelpro_draft_cart_${t.id}`) || localStorage.getItem(`hotelpro_draft_cart_${t.tableCode}`);
                             if (saved) {
                                 const parsed = JSON.parse(saved);
                                 if (Array.isArray(parsed) && parsed.length > 0) {
@@ -66,6 +70,7 @@ export default function BillingPOSPage() {
                             }
                         } catch {}
                     }
+
                     return {
                         id: t.id,
                         tableCode: t.tableCode,
@@ -73,11 +78,12 @@ export default function BillingPOSPage() {
                         status: t.status,
                         section: t.section || 'Main Floor',
                         draftCount,
-                        activeOrder: order ? {
-                            id: order.id,
-                            grandTotal: Number(order.grandTotal || 0),
-                            itemCount: order.items?.length || 0,
-                            createdAt: order.createdAt,
+                        activeOrder: embeddedOrder ? {
+                            id: String(embeddedOrder.id),
+                            grandTotal: Number(embeddedOrder.grandTotal != null ? embeddedOrder.grandTotal : (embeddedOrder.items as any[])?.reduce((s: number, i: any) => s + Number(i.priceSnapshot || 0) * Number(i.quantity || 1), 0) || 0),
+                            itemCount: (embeddedOrder.items as any[])?.length || 0,
+                            createdAt: String(embeddedOrder.createdAt),
+                            status: String(embeddedOrder.status || 'NEW'),
                         } : undefined,
                     };
                 });
@@ -94,9 +100,25 @@ export default function BillingPOSPage() {
     useEffect(() => {
         setMounted(true);
         fetchTables();
-        const interval = setInterval(fetchTables, 8000);
-        return () => clearInterval(interval);
+        const interval = setInterval(fetchTables, 5000);
+
+        // Re-fetch immediately when tab becomes visible again (e.g. after printing)
+        const handleVisibility = () => {
+            if (document.visibilityState === 'visible') fetchTables();
+        };
+        document.addEventListener('visibilitychange', handleVisibility);
+
+        return () => {
+            clearInterval(interval);
+            document.removeEventListener('visibilitychange', handleVisibility);
+        };
     }, [fetchTables]);
+
+    // Force immediate refresh when navigating back from bill settlement (settled param changes)
+    const settledParam = searchParams?.get('settled');
+    useEffect(() => {
+        if (settledParam) fetchTables();
+    }, [settledParam, fetchTables]);
 
     const handleClean = async (tableId: string) => {
         setCleaningId(tableId);
@@ -245,9 +267,11 @@ export default function BillingPOSPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
                     <AnimatePresence mode="popLayout">
                         {filtered.map((table) => {
-                            const isOccupied = !!table.activeOrder;
+                            const isBilled = table.activeOrder?.status === 'BILL_REQUESTED';
+                            const isRunning = table.activeOrder && table.activeOrder.status !== 'BILL_REQUESTED';
+                            const isOccupied = isRunning;
                             const isDirty = table.status === 'DIRTY';
-                            const hasDraft = !isOccupied && (table.draftCount || 0) > 0;
+                            const hasDraft = !table.activeOrder && (table.draftCount || 0) > 0;
 
                             return (
                                 <motion.div
@@ -275,23 +299,40 @@ export default function BillingPOSPage() {
                                         </div>
                                     ) : (
                                         <Link
-                                            href={isOccupied && table.activeOrder ? `/billing/pos/${encodeURIComponent(table.tableCode)}/bill/${table.activeOrder.id}` : `/billing/pos/${encodeURIComponent(table.tableCode)}`}
+                                            href={table.activeOrder ? `/billing/pos/${table.id}?orderId=${table.activeOrder.id}` : `/billing/pos/${table.id}`}
                                             className={`p-4 rounded-xl border transition-all flex flex-col justify-between h-full shadow-2xs hover:border-zinc-300 ${
-                                                isOccupied
+                                                isBilled
+                                                    ? 'border-amber-300 bg-amber-50/30'
+                                                    : isOccupied
                                                     ? 'border-emerald-200 bg-emerald-50/20'
                                                     : hasDraft
-                                                    ? 'border-amber-300 bg-amber-50/30'
+                                                    ? 'border-sky-300 bg-sky-50/20'
                                                     : 'border-zinc-200/80 bg-white'
                                             }`}
                                         >
                                             <div>
-                                                <div className="flex items-center justify-between mb-1.5">
-                                                    <span className="text-xl font-bold text-zinc-900">{getCleanTableCode(table.tableCode)}</span>
-                                                    <span className={`w-2 h-2 rounded-full ${isOccupied ? 'bg-emerald-600' : hasDraft ? 'bg-amber-500' : 'bg-zinc-300'}`} />
+                                                <div className="flex items-center justify-between mb-1.5 gap-1">
+                                                    <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                                        <span className="text-xl font-bold text-zinc-900">{getCleanTableCode(table.tableCode)}</span>
+                                                        {table.section && (
+                                                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-600 border border-zinc-200 uppercase tracking-tight shrink-0">
+                                                                {table.section}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <span className={`w-2 h-2 rounded-full shrink-0 ${isBilled ? 'bg-amber-500 animate-pulse' : isOccupied ? 'bg-emerald-600' : hasDraft ? 'bg-sky-500' : 'bg-zinc-300'}`} />
                                                 </div>
 
-                                                <p className={`text-[10px] font-bold uppercase tracking-wider ${isOccupied ? 'text-emerald-700' : hasDraft ? 'text-amber-700' : 'text-zinc-400'}`}>
-                                                    {isOccupied ? 'Occupied' : hasDraft ? 'Draft Bill' : 'Available'}
+                                                <p className={`text-[10px] font-bold uppercase tracking-wider ${
+                                                    isBilled 
+                                                        ? 'text-amber-700 font-extrabold' 
+                                                        : isOccupied 
+                                                        ? 'text-emerald-700' 
+                                                        : hasDraft 
+                                                        ? 'text-sky-700' 
+                                                        : 'text-zinc-400'
+                                                }`}>
+                                                    {isBilled ? 'Billed (Unpaid)' : isOccupied ? 'Occupied (Running)' : hasDraft ? 'Unsaved Draft' : 'Available'}
                                                 </p>
 
                                                 {table.activeOrder && (
@@ -307,13 +348,13 @@ export default function BillingPOSPage() {
 
                                                 {hasDraft && !table.activeOrder && (
                                                     <div className="mt-2 space-y-0.5">
-                                                        <p className="text-[11px] font-semibold text-amber-800">
+                                                        <p className="text-[11px] font-semibold text-sky-800">
                                                             {table.draftCount} items in draft
                                                         </p>
                                                     </div>
                                                 )}
 
-                                                {!isOccupied && !hasDraft && (
+                                                {!table.activeOrder && !hasDraft && (
                                                     <p className="text-[11px] font-medium text-zinc-400 mt-1 truncate">
                                                         {table.section || 'Main Floor'} · {table.capacity} Seats
                                                     </p>
@@ -322,9 +363,15 @@ export default function BillingPOSPage() {
 
                                             <div className="mt-3">
                                                 <div className={`w-full text-center text-xs font-semibold py-2 rounded-lg transition-all ${
-                                                    isOccupied ? 'bg-[#065F46] text-white' : hasDraft ? 'bg-amber-600 hover:bg-amber-700 text-white' : 'bg-zinc-900 hover:bg-zinc-800 text-white'
+                                                    isBilled 
+                                                        ? 'bg-amber-600 hover:bg-amber-700 text-white' 
+                                                        : isOccupied 
+                                                        ? 'bg-[#065F46] hover:bg-[#044E39] text-white' 
+                                                        : hasDraft 
+                                                        ? 'bg-sky-700 hover:bg-sky-800 text-white' 
+                                                        : 'bg-zinc-900 hover:bg-zinc-800 text-white'
                                                 }`}>
-                                                    {isOccupied ? 'View / Settle Bill' : hasDraft ? 'Resume Bill' : '+ New Bill'}
+                                                    {isBilled ? 'Settle / Print Bill' : isOccupied ? 'Open Live Order' : hasDraft ? 'Resume Draft' : '+ New Bill'}
                                                 </div>
                                             </div>
                                         </Link>

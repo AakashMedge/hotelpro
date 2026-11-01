@@ -309,24 +309,72 @@ export async function DELETE(
         }
 
         const db = getDb();
+        const url = new URL(request.url);
+        const hardDelete = url.searchParams.get('hardDelete') === 'true';
 
-        // 2. Cancel Order
-        await cancelOrder(id, tenant.id, undefined, db);
+        const order = await (db.order as any).findFirst({
+            where: { id, clientId: tenant.id },
+            include: { table: true }
+        });
+
+        if (!order) {
+            return NextResponse.json(
+                { success: false, error: "Order not found", code: "ORDER_NOT_FOUND" },
+                { status: 404 }
+            );
+        }
+
+        // Clean up linked payments so ledger balances properly
+        await (db.payment as any).deleteMany({
+            where: { orderId: id }
+        }).catch(() => {});
+
+        // Clean up audit logs referencing order
+        await (db.auditLog as any).deleteMany({
+            where: { orderId: id }
+        }).catch(() => {});
+
+        // Clean up related customer complaint/feedback if any
+        await (db as any).chatMessage?.deleteMany({ where: { orderId: id } }).catch(() => {});
+        await (db as any).customerComplaint?.deleteMany({ where: { orderId: id } }).catch(() => {});
+        await (db as any).customerFeedback?.deleteMany({ where: { orderId: id } }).catch(() => {});
+
+        // Reset table status back to VACANT if it was linked to this order
+        if (order.tableId) {
+            await (db.table as any).update({
+                where: { id: order.tableId },
+                data: { status: "VACANT" }
+            }).catch(() => {});
+        }
+
+        if (hardDelete) {
+            // Delete order items and order permanently
+            await (db.orderItem as any).deleteMany({
+                where: { orderId: id }
+            });
+            await (db.order as any).delete({
+                where: { id }
+            });
+        } else {
+            // Soft cancel
+            await (db.orderItem as any).updateMany({
+                where: { orderId: id },
+                data: { status: "CANCELLED" }
+            });
+            await (db.order as any).update({
+                where: { id },
+                data: { status: "CANCELLED", version: (order.version || 1) + 1 }
+            });
+        }
 
         return NextResponse.json({
             success: true,
             order: {} as any
         });
-    } catch (error) {
-        if (error instanceof OrderError) {
-            return NextResponse.json(
-                { success: false, error: error.message, code: error.code },
-                { status: 400 }
-            );
-        }
-        console.error("[ORDER API] Error cancelling order:", error);
+    } catch (error: any) {
+        console.error("[ORDER API] Error deleting/cancelling order:", error);
         return NextResponse.json(
-            { success: false, error: "Failed to cancel order" },
+            { success: false, error: error.message || "Failed to delete order" },
             { status: 500 }
         );
     }

@@ -306,10 +306,12 @@ export async function GET(
             return mapped;
         });
 
-        return NextResponse.json({
+        const res = NextResponse.json({
             success: true,
             orders: formattedOrders,
         });
+        res.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+        return res;
     } catch (error) {
         console.error("[ORDERS API] Error fetching orders:", error);
 

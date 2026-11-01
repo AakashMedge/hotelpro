@@ -102,6 +102,8 @@ export default function BillingLayout({ children }: { children: React.ReactNode 
 
     if (!mounted) return null;
 
+    const isPOSDetail = pathname.startsWith('/billing/pos/') && pathname !== '/billing/pos';
+
     const isActive = (path: string) => {
         if (path === '/billing') return pathname === '/billing';
         return pathname.startsWith(path);
@@ -115,7 +117,7 @@ export default function BillingLayout({ children }: { children: React.ReactNode 
                 initial={false}
                 animate={{ width: isCollapsed ? 76 : 240 }}
                 transition={{ duration: 0.2, ease: 'easeInOut' }}
-                className="hidden md:flex bg-white border-r border-zinc-200/80 flex-col py-6 shrink-0 z-50 relative select-none"
+                className={`bg-white border-r border-zinc-200/80 flex-col py-6 shrink-0 z-50 relative select-none ${isPOSDetail ? "hidden lg:flex" : "hidden md:flex"}`}
             >
                 {/* BRAND LOGO & TOGGLE BUTTON */}
                 <div className={`px-4 mb-8 flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'}`}>
@@ -214,36 +216,47 @@ export default function BillingLayout({ children }: { children: React.ReactNode 
                     </div>
                 </header>
 
-                <main className="grow overflow-hidden flex flex-col pb-20 md:pb-0">
+                <main className={`grow overflow-hidden flex flex-col ${isPOSDetail ? 'pb-0' : 'pb-20 md:pb-0'}`}>
                     {children}
                 </main>
 
-                {/* MOBILE BOTTOM NAV */}
-                <nav className="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-white border-t border-zinc-200/80 flex items-center justify-around px-2 z-100">
+                {/* MOBILE BOTTOM NAV — ICON ONLY, ZERO TEXT CLUTTER */}
+                {!isPOSDetail && (
+                <nav className="md:hidden fixed bottom-0 left-0 right-0 h-14 bg-white/95 backdrop-blur-md border-t border-zinc-200/80 flex items-center justify-around px-3 z-50 shadow-lg">
                     {navItems.map((item) => {
                         const active = isActive(item.path);
                         return (
                             <Link
                                 key={item.label}
                                 href={item.path}
-                                className="relative flex flex-col items-center justify-center h-full flex-1"
+                                title={item.label}
+                                className="relative flex items-center justify-center h-full flex-1 group"
                             >
-                                <div className={`relative flex items-center justify-center p-1.5 transition-all ${active ? 'text-[#065F46]' : 'text-zinc-400'}`}>
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                <div
+                                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${
+                                        active
+                                            ? 'bg-[#065F46] text-white shadow-2xs scale-105'
+                                            : 'text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100'
+                                    }`}
+                                >
+                                    <svg
+                                        width="20"
+                                        height="20"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2.2"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                    >
                                         <path d={item.icon} />
                                     </svg>
                                 </div>
-                                <span className={`text-[9px] font-bold tracking-tight ${active ? 'text-[#065F46]' : 'text-zinc-400'}`}>
-                                    {item.label}
-                                </span>
                             </Link>
                         );
                     })}
-                    <div className="w-px h-6 bg-zinc-200 mx-1" />
-                    <div className="flex-1 flex flex-col items-center justify-center h-full">
-                        <SidebarLogoutButton variant="mobile" />
-                    </div>
                 </nav>
+                )}
             </div>
 
             <style jsx global>{`

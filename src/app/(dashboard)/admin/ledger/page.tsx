@@ -14,7 +14,8 @@ import {
     History,
     Clock,
     Eye,
-    Edit
+    Edit,
+    Trash2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -63,6 +64,29 @@ export default function AdminLedgerPage() {
     const [hospitalitySettings, setHospitalitySettings] = useState<any>(null);
 
     const [selectedBill, setSelectedBill] = useState<LedgerEntry | null>(null);
+
+    const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+
+    const confirmDelete = async () => {
+        if (!deleteTargetId || isDeleting) return;
+        setIsDeleting(true);
+        try {
+            const res = await fetch(`/api/orders/${deleteTargetId}?hardDelete=true`, { method: 'DELETE' });
+            const data = await res.json();
+            if (data.success) {
+                setDeleteTargetId(null);
+                setSelectedBill(null);
+                fetchLedger();
+            } else {
+                alert(data.error || 'Failed to delete bill');
+            }
+        } catch {
+            alert('Error deleting bill');
+        } finally {
+            setIsDeleting(false);
+        }
+    };
 
     const fetchLedger = useCallback(async () => {
         setLoading(true);
@@ -367,6 +391,52 @@ export default function AdminLedgerPage() {
                 .hide-scrollbar::-webkit-scrollbar { display: none; }
                 .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
             `}</style>
+            {/* IN-APP CUSTOM CONFIRMATION POPUP */}
+            <AnimatePresence>
+                {deleteTargetId && (
+                    <div className="fixed inset-0 z-150 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+                        <motion.div
+                            initial={{ scale: 0.95, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            exit={{ scale: 0.95, opacity: 0 }}
+                            className="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 border border-slate-100 space-y-4"
+                        >
+                            <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                                    <Trash2 size={20} />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-bold text-slate-900">Delete / Void Bill</h3>
+                                    <p className="text-xs text-slate-400 font-mono">Ref #{deleteTargetId.slice(-8).toUpperCase()}</p>
+                                </div>
+                            </div>
+
+                            <p className="text-xs text-slate-600 leading-relaxed">
+                                Are you sure you want to permanently delete and void this bill? It will be removed from your total revenue and sales ledger.
+                            </p>
+
+                            <div className="flex items-center justify-end gap-2.5 pt-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setDeleteTargetId(null)}
+                                    disabled={isDeleting}
+                                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-all"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={confirmDelete}
+                                    disabled={isDeleting}
+                                    className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-sm"
+                                >
+                                    {isDeleting ? 'Deleting...' : 'Confirm Delete'}
+                                </button>
+                            </div>
+                        </motion.div>
+                    </div>
+                )}
+            </AnimatePresence>
         </div>
     );
 }

@@ -4,8 +4,8 @@ import { getDb } from '@/lib/db';
 
 /**
  * POST /api/orders/[id]/settle
- * Finalizes and closes an order when the cashier clicks 'Finish & Close'.
- * This is the ONLY trigger that persists Payment and registers revenue into Sales Ledger.
+ * Finalizes and closes an order. Also cancels ALL other ghost/stale orders
+ * on the same table so the table immediately becomes VACANT on the POS floor map.
  */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     try {
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
         const closedAt = new Date();
 
-        // 1. Mark order as CLOSED
+        // 1. Mark THIS order as CLOSED
         const updatedOrder = await (db.order as any).update({
             where: { id: order.id },
             data: {
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             },
         });
 
-        // 2. Create or Update Payment record in DB (Persists revenue into Sales Ledger)
+        // 2. Create or Update Payment record (registers revenue in Sales Ledger)
         await (db.payment as any).upsert({
             where: { orderId: order.id },
             update: {
@@ -54,8 +54,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             },
         });
 
-        // 3. Set table back to VACANT
         if (order.tableId) {
+            // 3. Cancel ALL other ghost/stale orders on the same table
+            //    (e.g. orphaned KOT saves, duplicate orders from retries)
+            await (db.order as any).updateMany({
+                where: {
+                    tableId: order.tableId,
+                    clientId: user.clientId,
+                    id: { not: order.id },
+                    status: { notIn: ['CLOSED', 'CANCELLED'] },
+                },
+                data: { status: 'CANCELLED' },
+            });
+
+            // 4. Set table back to VACANT
             await (db.table as any).update({
                 where: { id: order.tableId },
                 data: { status: 'VACANT' },

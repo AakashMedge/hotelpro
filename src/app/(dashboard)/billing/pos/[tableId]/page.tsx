@@ -40,6 +40,294 @@ interface RestaurantSettings {
     currencySymbol: string;
 }
 
+
+function CartPanelContent({
+    table,
+    cart,
+    cartCount,
+    sym,
+    subtotal,
+    discountType,
+    setDiscountType,
+    discountVal,
+    setDiscountVal,
+    discountAmount,
+    enableGst,
+    setEnableGst,
+    customGstRate,
+    setCustomGstRate,
+    isNegativeGst,
+    isNegativeDiscount,
+    isInvalidPercent,
+    isExcessFlatDiscount,
+    gstAmount,
+    cgstAmount,
+    sgstAmount,
+    roundOff,
+    grandTotal,
+    paymentMethod,
+    setPaymentMethod,
+    customerName,
+    setCustomerName,
+    customerPhone,
+    setCustomerPhone,
+    billing,
+    saveOrder,
+    handleResetCart,
+    addToCart,
+    updateQty,
+    onClose,
+}: any) {
+    return (
+        <div className="flex flex-col h-full bg-white">
+            <div className="px-5 py-3.5 border-b border-zinc-200/80 flex items-center justify-between gap-2 shrink-0">
+                <div>
+                    <h2 className="text-sm font-bold text-zinc-900 uppercase tracking-wide">Current Bill</h2>
+                    <p className="text-xs text-zinc-500 font-normal mt-0.5">
+                        Table {table?.tableCode} · {cartCount} items selected
+                    </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                    {cart.length > 0 && (
+                        <button
+                            onClick={handleResetCart}
+                            className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold rounded-lg border border-rose-200/80 transition-all flex items-center gap-1 shrink-0"
+                            title="Reset and clear all items for this table bill"
+                        >
+                            <span>Reset Bill</span>
+                        </button>
+                    )}
+                    {onClose && (
+                        <button
+                            onClick={onClose}
+                            className="w-7 h-7 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 flex items-center justify-center font-bold text-xs"
+                            title="Close Bill Drawer"
+                        >
+                            ✕
+                        </button>
+                    )}
+                </div>
+            </div>
+
+            {/* CART ITEMS LIST */}
+            <div className="flex-1 overflow-y-auto px-5 py-4 no-scrollbar space-y-2.5">
+                {cart.length === 0 ? (
+                    <div className="py-16 text-center">
+                        <p className="text-xs font-medium text-zinc-400">No items added to bill yet.</p>
+                        <p className="text-[11px] text-zinc-400 mt-1">Tap any dish from the menu to add.</p>
+                    </div>
+                ) : (
+                    cart.map((item: any) => (
+                        <div key={item.menuItemId} className="bg-zinc-50 border border-zinc-200/60 rounded-xl p-3 flex items-center justify-between gap-2">
+                            <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                    <span className={"w-1.5 h-1.5 rounded-full " + (item.isVeg ? "bg-emerald-600" : "bg-rose-600")} />
+                                    <span className="text-xs font-bold text-zinc-900 truncate block">{item.name}</span>
+                                </div>
+                                <span className="text-[11px] font-medium text-zinc-500 mt-0.5 block">
+                                    {sym}{item.price} × {item.quantity} = {sym}{(item.price * item.quantity).toLocaleString('en-IN')}
+                                </span>
+                            </div>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                    onClick={() => updateQty(item.menuItemId, -1)}
+                                    className="w-6 h-6 rounded bg-white border border-zinc-200 text-zinc-600 font-bold text-xs flex items-center justify-center hover:bg-zinc-100"
+                                >
+                                    −
+                                </button>
+                                <span className="w-5 text-center text-xs font-bold">{item.quantity}</span>
+                                <button
+                                    onClick={() => addToCart({ id: item.menuItemId, name: item.name, price: item.price, category: '', isAvailable: true, isVeg: item.isVeg })}
+                                    className="w-6 h-6 rounded bg-[#065F46] text-white font-bold text-xs flex items-center justify-center hover:bg-[#044E39]"
+                                >
+                                    +
+                                </button>
+                            </div>
+                        </div>
+                    ))
+                )}
+            </div>
+
+            {/* TAX, DISCOUNT & TOTAL BREAKDOWN */}
+            {cart.length > 0 && (
+                <div className="border-t border-zinc-200/80 p-5 bg-white space-y-3 shrink-0">
+                    {/* GST & Discount Controls */}
+                    <div className="space-y-2 pb-2 border-b border-zinc-100">
+                        {/* GST Toggle */}
+                        <div className="flex items-center justify-between text-xs">
+                            <label className="font-semibold text-zinc-700 flex items-center gap-1.5">
+                                <span>Include GST Tax</span>
+                                <input
+                                    type="checkbox"
+                                    checked={enableGst}
+                                    onChange={(e) => setEnableGst(e.target.checked)}
+                                    className="w-3.5 h-3.5 accent-[#065F46]"
+                                />
+                            </label>
+                            {enableGst && (
+                                <div className="flex items-center gap-1 text-[11px] font-medium text-zinc-600">
+                                    <span>Rate:</span>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        value={customGstRate}
+                                        onChange={(e) => setCustomGstRate(Number(e.target.value))}
+                                        className={"w-12 h-6 border rounded px-1 text-center font-bold outline-none " + (isNegativeGst ? "border-rose-500 bg-rose-50 text-rose-700" : "border-zinc-200")}
+                                    />
+                                    <span>%</span>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Discount Selector */}
+                        <div className="flex items-center justify-between text-xs gap-2">
+                            <span className="font-semibold text-zinc-700 shrink-0">Discount:</span>
+                            <div className="flex items-center gap-1">
+                                <button
+                                    onClick={() => { setDiscountType('NONE'); setDiscountVal(''); }}
+                                    className={"px-2 py-0.5 rounded text-[10px] font-bold " + (discountType === 'NONE' ? "bg-zinc-800 text-white" : "bg-zinc-100 text-zinc-600")}
+                                >
+                                    None
+                                </button>
+                                <button
+                                    onClick={() => setDiscountType('PERCENT')}
+                                    className={"px-2 py-0.5 rounded text-[10px] font-bold " + (discountType === 'PERCENT' ? "bg-[#065F46] text-white" : "bg-zinc-100 text-zinc-600")}
+                                >
+                                    %
+                                </button>
+                                <button
+                                    onClick={() => setDiscountType('FLAT')}
+                                    className={"px-2 py-0.5 rounded text-[10px] font-bold " + (discountType === 'FLAT' ? "bg-[#065F46] text-white" : "bg-zinc-100 text-zinc-600")}
+                                >
+                                    ₹ Flat
+                                </button>
+                            </div>
+                        </div>
+
+                        {discountType !== 'NONE' && (
+                            <div>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    max={discountType === 'PERCENT' ? '100' : subtotal}
+                                    placeholder={discountType === 'PERCENT' ? 'Discount % (e.g. 10)' : 'Flat Discount ₹ (e.g. 50)'}
+                                    value={discountVal}
+                                    onChange={(e) => setDiscountVal(e.target.value)}
+                                    className={"w-full h-8 bg-zinc-50 border rounded-lg px-2.5 text-xs font-medium outline-none transition-all " + (isNegativeDiscount || isInvalidPercent || isExcessFlatDiscount ? "border-rose-500 text-rose-700 bg-rose-50/40 focus:border-rose-600" : "border-zinc-200 focus:border-zinc-300")}
+                                />
+                                {isNegativeDiscount && (
+                                    <p className="text-[11px] font-semibold text-rose-600 mt-1">Discount cannot be negative</p>
+                                )}
+                                {isInvalidPercent && !isNegativeDiscount && (
+                                    <p className="text-[11px] font-semibold text-rose-600 mt-1">Discount percentage cannot exceed 100%</p>
+                                )}
+                                {isExcessFlatDiscount && !isNegativeDiscount && (
+                                    <p className="text-[11px] font-semibold text-rose-600 mt-1">Discount cannot exceed subtotal ({sym}{subtotal.toLocaleString('en-IN')})</p>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Breakdown Totals */}
+                    <div className="space-y-1.5 text-xs font-mono">
+                        <div className="flex justify-between text-zinc-600 font-sans">
+                            <span>Subtotal</span>
+                            <span className="font-bold text-zinc-900 font-mono">{sym}{subtotal.toLocaleString('en-IN')}</span>
+                        </div>
+
+                        {discountAmount > 0 && (
+                            <div className="flex justify-between text-emerald-700 font-medium font-sans">
+                                <span>Discount ({discountType === 'PERCENT' ? discountVal + "%" : "₹" + discountVal})</span>
+                                <span className="font-mono">- {sym}{discountAmount.toLocaleString('en-IN')}</span>
+                            </div>
+                        )}
+
+                        {enableGst && gstAmount > 0 && (
+                            <>
+                                <div className="flex justify-between text-zinc-500 text-[11px] font-sans">
+                                    <span>CGST ({(customGstRate / 2).toFixed(1)}%)</span>
+                                    <span className="font-semibold font-mono">{sym}{cgstAmount.toFixed(2)}</span>
+                                </div>
+                                <div className="flex justify-between text-zinc-500 text-[11px] font-sans">
+                                    <span>SGST ({(customGstRate / 2).toFixed(1)}%)</span>
+                                    <span className="font-semibold font-mono">{sym}{sgstAmount.toFixed(2)}</span>
+                                </div>
+                            </>
+                        )}
+
+                        {roundOff !== 0 && (
+                            <div className="flex justify-between text-zinc-500 text-[11px] font-sans">
+                                <span>Round Off</span>
+                                <span className="font-semibold font-mono">{roundOff > 0 ? "+" + sym + roundOff.toFixed(2) : "-" + sym + Math.abs(roundOff).toFixed(2)}</span>
+                            </div>
+                        )}
+
+                        <div className="h-px bg-zinc-200 my-1" />
+
+                        <div className="flex justify-between items-baseline pt-1">
+                            <span className="text-xs font-bold text-zinc-700 uppercase tracking-wider font-sans">Grand Total</span>
+                            <span className="text-xl font-extrabold text-zinc-900 font-mono">{sym}{grandTotal.toLocaleString('en-IN')}</span>
+                        </div>
+                    </div>
+
+                    {/* Payment Method Selector */}
+                    <div className="grid grid-cols-3 gap-1.5 pt-1">
+                        {(['CASH', 'UPI', 'CARD'] as const).map(m => (
+                            <button
+                                key={m}
+                                onClick={() => setPaymentMethod(m)}
+                                className={"py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all " + (paymentMethod === m ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200")}
+                            >
+                                {m}
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* Customer Info (Name + Optional Mobile) */}
+                    <div className="space-y-1.5">
+                        <input
+                            type="text"
+                            placeholder="Customer Name (Optional)"
+                            value={customerName}
+                            onChange={(e) => setCustomerName(e.target.value)}
+                            className="w-full h-8 bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 text-xs font-medium outline-none focus:border-zinc-300"
+                        />
+                        <input
+                            type="tel"
+                            placeholder="Customer Mobile No. (Optional)"
+                            value={customerPhone}
+                            onChange={(e) => setCustomerPhone(e.target.value)}
+                            className="w-full h-8 bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 text-xs font-medium outline-none focus:border-zinc-300 font-mono"
+                        />
+                    </div>
+
+                    {/* Dual Action: Save Order (KOT) + Print Bill */}
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                            onClick={() => saveOrder(true)}
+                            disabled={billing || cart.length === 0}
+                            className="py-2.5 bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-xs rounded-lg tracking-wide transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-2xs"
+                            title="Save order to table without printing final bill. Guests can keep ordering."
+                        >
+                            <span>Save Order (KOT)</span>
+                        </button>
+
+                        <button
+                            onClick={() => saveOrder(false)}
+                            disabled={billing || isNegativeDiscount || isInvalidPercent || isExcessFlatDiscount || isNegativeGst || cart.length === 0}
+                            className="py-2.5 bg-[#065F46] hover:bg-[#054c38] text-white font-bold text-xs rounded-lg tracking-wide transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-2xs"
+                        >
+                            <span>Print Bill ({sym}{grandTotal.toLocaleString('en-IN')})</span>
+                        </button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
 export default function BillingTablePage() {
     const { tableId } = useParams();
     const router = useRouter();
@@ -58,7 +346,10 @@ export default function BillingTablePage() {
     const [notification, setNotification] = useState<string | null>(null);
     const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'UPI' | 'CARD'>('CASH');
     const [customerName, setCustomerName] = useState('');
+    const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
     const [customerPhone, setCustomerPhone] = useState('');
+    const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
+    const [isResetModalOpen, setIsResetModalOpen] = useState(false);
     const [mounted, setMounted] = useState(false);
 
     // GST & Discount controls
@@ -73,7 +364,7 @@ export default function BillingTablePage() {
         try {
             const [menuRes, tablesRes, settingsRes] = await Promise.all([
                 fetch('/api/menu'),
-                fetch(`/api/tables?t=${Date.now()}`),
+                fetch(`/api/tables?t=${Date.now()}`, { cache: 'no-store' }),
                 fetch('/api/settings'),
             ]);
             const [menuData, tablesData, settingsData] = await Promise.all([
@@ -134,6 +425,7 @@ export default function BillingTablePage() {
                     const orderData = await orderRes.json();
                     if (orderData.success && orderData.order) {
                         const o = orderData.order;
+                        setActiveOrderId(o.id);
                         if (o.customerName) setCustomerName(o.customerName);
                         if (o.customerPhone) setCustomerPhone(o.customerPhone);
                         if (o.paymentMethod) {
@@ -154,9 +446,10 @@ export default function BillingTablePage() {
                             setCart(preloadedCart);
                         }
                     }
-                } else if (matchedTable && matchedTable.orders && (matchedTable.orders as Record<string, unknown>[]).length > 0) {
+                } else if (matchedTable && ((matchedTable as any).activeOrder || ((matchedTable.orders as Record<string, unknown>[])?.length > 0))) {
                     // Table has an active DB order ("View Bill" scenario) — load order snapshot items
-                    const activeOrder = (matchedTable.orders as Record<string, unknown>[])[0];
+                    const activeOrder = ((matchedTable as any).activeOrder || (matchedTable.orders as Record<string, unknown>[])[0]) as Record<string, unknown>;
+                    if (activeOrder.id) setActiveOrderId(String(activeOrder.id));
                     if (activeOrder.customerName) setCustomerName(String(activeOrder.customerName));
                     if (activeOrder.customerPhone) setCustomerPhone(String(activeOrder.customerPhone));
                     if (activeOrder.paymentMethod) setPaymentMethod(activeOrder.paymentMethod as 'CASH' | 'UPI' | 'CARD');
@@ -215,30 +508,80 @@ export default function BillingTablePage() {
             if (cart.length > 0) {
                 localStorage.setItem(`hotelpro_draft_cart_${tableId}`, JSON.stringify(cart));
                 localStorage.setItem(`hotelpro_draft_cust_${tableId}`, JSON.stringify({ customerName, customerPhone }));
+                if (table?.id) {
+                    localStorage.setItem(`hotelpro_draft_cart_${table.id}`, JSON.stringify(cart));
+                    localStorage.setItem(`hotelpro_draft_cust_${table.id}`, JSON.stringify({ customerName, customerPhone }));
+                }
             } else {
                 localStorage.removeItem(`hotelpro_draft_cart_${tableId}`);
                 localStorage.removeItem(`hotelpro_draft_cust_${tableId}`);
+                if (table?.id) {
+                    localStorage.removeItem(`hotelpro_draft_cart_${table.id}`);
+                    localStorage.removeItem(`hotelpro_draft_cust_${table.id}`);
+                }
             }
         } catch (e) {
             console.error('Failed to save table draft', e);
         }
-    }, [cart, customerName, customerPhone, tableId, mounted, loading]);
+    }, [cart, customerName, customerPhone, tableId, table?.id, mounted, loading]);
 
-    // Handler to clear and reset the current table bill
+    // Handler to open custom reset confirmation modal
     const handleResetCart = () => {
-        if (cart.length === 0) return;
-        if (typeof window !== 'undefined' && window.confirm('Are you sure you want to reset and clear this table bill?')) {
-            setCart([]);
-            setCustomerName('');
-            setCustomerPhone('');
-            setDiscountType('NONE');
-            setDiscountVal('');
-            if (tableId) {
-                localStorage.removeItem(`hotelpro_draft_cart_${tableId}`);
-                localStorage.removeItem(`hotelpro_draft_cust_${tableId}`);
-            }
-            setNotification('Table bill cleared and reset.');
+        setIsResetModalOpen(true);
+    };
+
+    const confirmResetCart = async () => {
+        setIsResetModalOpen(false);
+        setCart([]);
+        setCustomerName('');
+        setCustomerPhone('');
+        setDiscountType('NONE');
+        setDiscountVal('');
+
+        // 1. Wipe all local storage keys for this table
+        if (typeof window !== 'undefined') {
+            try {
+                Object.keys(localStorage).forEach(key => {
+                    if (
+                        key.includes(`hotelpro_draft_cart_${tableId}`) ||
+                        key.includes(`hotelpro_draft_cust_${tableId}`) ||
+                        (table?.id && (key.includes(table.id))) ||
+                        (table?.tableCode && (key.includes(table.tableCode)))
+                    ) {
+                        localStorage.removeItem(key);
+                    }
+                });
+            } catch {}
         }
+
+        // 2. Hard delete active order in database
+        const targetOrderId = editOrderId || activeOrderId;
+        if (targetOrderId) {
+            try {
+                await fetch(`/api/orders/${targetOrderId}?hardDelete=true`, { method: 'DELETE' });
+            } catch (e) {
+                console.error('Failed to reset order on server', e);
+            }
+        }
+        setActiveOrderId(null);
+
+        // 3. Explicitly reset table status in DB to VACANT
+        const effectiveTableId = table?.id || tableId;
+        if (effectiveTableId) {
+            try {
+                await fetch(`/api/tables/${effectiveTableId}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status: 'VACANT' }),
+                });
+            } catch (e) {
+                console.error('Failed to reset table status on server', e);
+            }
+        }
+
+        // 4. Return to floor map so table shows as clean and vacant
+        router.replace('/billing/pos');
+        router.refresh();
     };
 
     // ── Cart Logic (Smart Merging: No Duplicates!) ──
@@ -318,7 +661,7 @@ export default function BillingTablePage() {
 
     // ── Direct Billing Action ──
 
-    const generateBill = useCallback(async () => {
+    const saveOrder = useCallback(async (saveOnly: boolean = false) => {
         if (cart.length === 0 || billingRef.current) return;
 
         if (isNegativeDiscount) {
@@ -357,7 +700,8 @@ export default function BillingTablePage() {
                 sgstAmount,
                 grandTotal,
                 directBill: true,
-                existingOrderId: editOrderId || undefined,
+                existingOrderId: editOrderId || activeOrderId || undefined,
+                saveOnly,
             };
 
             const res = await fetch('/api/orders/direct-bill', {
@@ -374,9 +718,17 @@ export default function BillingTablePage() {
                     if (tableId) localStorage.removeItem(`hotelpro_draft_cust_${tableId}`);
                     if (table?.id) localStorage.removeItem(`hotelpro_draft_cust_${table.id}`);
                 }
-                router.push(`/billing/pos/${effectiveId}/bill/${data.orderId}`);
+                setActiveOrderId(data.orderId);
+
+                if (saveOnly) {
+                    setNotification('✓ Order saved to table! Kitchen KOT active.');
+                    billingRef.current = false;
+                    router.push('/billing/pos');
+                } else {
+                    router.push(`/billing/pos/${effectiveId}/bill/${data.orderId}`);
+                }
             } else {
-                setNotification(data.error || 'Failed to generate bill');
+                setNotification(data.error || 'Failed to save order');
                 billingRef.current = false;
             }
         } catch {
@@ -385,7 +737,9 @@ export default function BillingTablePage() {
         } finally {
             setBilling(false);
         }
-    }, [cart, tableId, table?.id, customerName, customerPhone, paymentMethod, discountAmount, gstAmount, cgstAmount, sgstAmount, grandTotal, router, isNegativeDiscount, isInvalidPercent, isExcessFlatDiscount, isNegativeGst, subtotal, sym]);
+    }, [cart, tableId, table?.id, customerName, customerPhone, paymentMethod, discountAmount, gstAmount, cgstAmount, sgstAmount, grandTotal, router, isNegativeDiscount, isInvalidPercent, isExcessFlatDiscount, isNegativeGst, subtotal, sym, editOrderId, activeOrderId]);
+
+    const generateBill = useCallback(() => saveOrder(false), [saveOrder]);
 
     // ── Option 5: Keyboard Shortcuts (Enter / Ctrl+P to Print & Direct Bill) ──
 
@@ -504,13 +858,13 @@ export default function BillingTablePage() {
                 </div>
 
                 {/* FAST DISH SELECTION GRID */}
-                <div className="flex-1 overflow-y-auto px-6 py-5 no-scrollbar pb-36 md:pb-6">
+                <div className="flex-1 overflow-y-auto px-4 md:px-6 py-4 md:py-5 no-scrollbar pb-28 lg:pb-6">
                     {filtered.length === 0 ? (
                         <div className="bg-white border border-zinc-200/80 rounded-xl py-16 text-center">
                             <p className="text-xs font-medium text-zinc-500">No matching dishes found.</p>
                         </div>
                     ) : (
-                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 gap-3.5">
+                        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                             {filtered.map((item) => {
                                 const qty = getQty(item.id);
                                 return (
@@ -581,273 +935,175 @@ export default function BillingTablePage() {
             </div>
 
             {/* ── RIGHT: BILL SUMMARY & CART (DESKTOP) ── */}
-            <aside className="hidden md:flex flex-col w-80 lg:w-96 bg-white border-l border-zinc-200/80 shrink-0">
-                <div className="px-5 py-4 border-b border-zinc-200/80 flex items-center justify-between gap-2">
-                    <div>
-                        <h2 className="text-sm font-bold text-zinc-900 uppercase tracking-wide">Current Bill</h2>
-                        <p className="text-xs text-zinc-500 font-normal mt-0.5">
-                            Table {table?.tableCode} · {cartCount} items selected
-                        </p>
-                    </div>
-
-                    {cart.length > 0 && (
-                        <button
-                            onClick={handleResetCart}
-                            className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold rounded-lg border border-rose-200/80 transition-all flex items-center gap-1 shrink-0"
-                            title="Reset and clear all items for this table bill"
-                        >
-                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                            </svg>
-                            <span>Reset Bill</span>
-                        </button>
-                    )}
-                </div>
-
-                {/* CART ITEMS LIST */}
-                <div className="flex-1 overflow-y-auto px-5 py-4 no-scrollbar space-y-2.5">
-                    {cart.length === 0 ? (
-                        <div className="py-16 text-center">
-                            <p className="text-xs font-medium text-zinc-400">No items added to bill yet.</p>
-                            <p className="text-[11px] text-zinc-400 mt-1">Tap any dish from the menu to add.</p>
-                        </div>
-                    ) : (
-                        cart.map(item => (
-                            <div key={item.menuItemId} className="bg-zinc-50 border border-zinc-200/60 rounded-xl p-3 flex items-center justify-between gap-2">
-                                <div className="flex-1 min-w-0">
-                                    <div className="flex items-center gap-1.5">
-                                        <span className={`w-1.5 h-1.5 rounded-full ${item.isVeg ? 'bg-emerald-600' : 'bg-rose-600'}`} />
-                                        <span className="text-xs font-bold text-zinc-900 truncate block">{item.name}</span>
-                                    </div>
-                                    <span className="text-[11px] font-medium text-zinc-500 mt-0.5 block">
-                                        {sym}{item.price} × {item.quantity} = {sym}{(item.price * item.quantity).toLocaleString('en-IN')}
-                                    </span>
-                                </div>
-
-                                <div className="flex items-center gap-1 shrink-0">
-                                    <button
-                                        onClick={() => updateQty(item.menuItemId, -1)}
-                                        className="w-6 h-6 rounded bg-white border border-zinc-200 text-zinc-600 font-bold text-xs flex items-center justify-center hover:bg-zinc-100"
-                                    >
-                                        −
-                                    </button>
-                                    <span className="w-5 text-center text-xs font-bold">{item.quantity}</span>
-                                    <button
-                                        onClick={() => addToCart({ id: item.menuItemId, name: item.name, price: item.price, category: '', isAvailable: true, isVeg: item.isVeg })}
-                                        className="w-6 h-6 rounded bg-[#065F46] text-white font-bold text-xs flex items-center justify-center hover:bg-[#044E39]"
-                                    >
-                                        +
-                                    </button>
-                                </div>
-                            </div>
-                        ))
-                    )}
-                </div>
-
-                {/* TAX, DISCOUNT & TOTAL BREAKDOWN */}
-                {cart.length > 0 && (
-                    <div className="border-t border-zinc-200/80 p-5 bg-white space-y-3">
-
-                        {/* GST & Discount Controls */}
-                        <div className="space-y-2 pb-2 border-b border-zinc-100">
-                            {/* GST Toggle */}
-                            <div className="flex items-center justify-between text-xs">
-                                <label className="font-semibold text-zinc-700 flex items-center gap-1.5">
-                                    <span>Include GST Tax</span>
-                                    <input
-                                        type="checkbox"
-                                        checked={enableGst}
-                                        onChange={(e) => setEnableGst(e.target.checked)}
-                                        className="w-3.5 h-3.5 accent-[#065F46]"
-                                    />
-                                </label>
-                                {enableGst && (
-                                    <div className="flex items-center gap-1 text-[11px] font-medium text-zinc-600">
-                                        <span>Rate:</span>
-                                        <input
-                                            type="number"
-                                            min="0"
-                                            value={customGstRate}
-                                            onChange={(e) => setCustomGstRate(Number(e.target.value))}
-                                            className={`w-12 h-6 border rounded px-1 text-center font-bold outline-none ${
-                                                isNegativeGst ? 'border-rose-500 bg-rose-50 text-rose-700' : 'border-zinc-200'
-                                            }`}
-                                        />
-                                        <span>%</span>
-                                    </div>
-                                )}
-                            </div>
-
-                            {/* Discount Selector */}
-                            <div className="flex items-center justify-between text-xs gap-2">
-                                <span className="font-semibold text-zinc-700 shrink-0">Discount:</span>
-                                <div className="flex items-center gap-1">
-                                    <button
-                                        onClick={() => { setDiscountType('NONE'); setDiscountVal(''); }}
-                                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${discountType === 'NONE' ? 'bg-zinc-800 text-white' : 'bg-zinc-100 text-zinc-600'}`}
-                                    >
-                                        None
-                                    </button>
-                                    <button
-                                        onClick={() => setDiscountType('PERCENT')}
-                                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${discountType === 'PERCENT' ? 'bg-[#065F46] text-white' : 'bg-zinc-100 text-zinc-600'}`}
-                                    >
-                                        %
-                                    </button>
-                                    <button
-                                        onClick={() => setDiscountType('FLAT')}
-                                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${discountType === 'FLAT' ? 'bg-[#065F46] text-white' : 'bg-zinc-100 text-zinc-600'}`}
-                                    >
-                                        ₹ Flat
-                                    </button>
-                                </div>
-                            </div>
-
-                            {discountType !== 'NONE' && (
-                                <div>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        max={discountType === 'PERCENT' ? '100' : subtotal}
-                                        placeholder={discountType === 'PERCENT' ? 'Discount % (e.g. 10)' : 'Flat Discount ₹ (e.g. 50)'}
-                                        value={discountVal}
-                                        onChange={(e) => setDiscountVal(e.target.value)}
-                                        className={`w-full h-8 bg-zinc-50 border rounded-lg px-2.5 text-xs font-medium outline-none transition-all ${
-                                            isNegativeDiscount || isInvalidPercent || isExcessFlatDiscount
-                                                ? 'border-rose-500 text-rose-700 bg-rose-50/40 focus:border-rose-600'
-                                                : 'border-zinc-200 focus:border-zinc-300'
-                                        }`}
-                                    />
-                                    {isNegativeDiscount && (
-                                        <p className="text-[11px] font-semibold text-rose-600 mt-1 flex items-center gap-1">
-                                            <span></span> Discount cannot be negative
-                                        </p>
-                                    )}
-                                    {isInvalidPercent && !isNegativeDiscount && (
-                                        <p className="text-[11px] font-semibold text-rose-600 mt-1 flex items-center gap-1">
-                                            <span></span> Discount percentage cannot exceed 100%
-                                        </p>
-                                    )}
-                                    {isExcessFlatDiscount && !isNegativeDiscount && (
-                                        <p className="text-[11px] font-semibold text-rose-600 mt-1 flex items-center gap-1">
-                                            <span></span> Discount cannot exceed subtotal ({sym}{subtotal.toLocaleString('en-IN')})
-                                        </p>
-                                    )}
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Breakdown Totals */}
-                        <div className="space-y-1.5 text-xs">
-                            <div className="flex justify-between text-zinc-600">
-                                <span>Subtotal</span>
-                                <span className="font-bold text-zinc-900">{sym}{subtotal.toLocaleString('en-IN')}</span>
-                            </div>
-
-                            {discountAmount > 0 && (
-                                <div className="flex justify-between text-emerald-700 font-medium">
-                                    <span>Discount ({discountType === 'PERCENT' ? `${discountVal}%` : `₹${discountVal}`})</span>
-                                    <span>- {sym}{discountAmount.toLocaleString('en-IN')}</span>
-                                </div>
-                            )}
-
-                            {enableGst && gstAmount > 0 && (
-                                <>
-                                    <div className="flex justify-between text-zinc-500 text-[11px]">
-                                        <span>CGST ({(customGstRate / 2).toFixed(1)}%)</span>
-                                        <span className="font-semibold">{sym}{cgstAmount.toFixed(2)}</span>
-                                    </div>
-                                    <div className="flex justify-between text-zinc-500 text-[11px]">
-                                        <span>SGST ({(customGstRate / 2).toFixed(1)}%)</span>
-                                        <span className="font-semibold">{sym}{sgstAmount.toFixed(2)}</span>
-                                    </div>
-                                </>
-                            )}
-
-                            {roundOff !== 0 && (
-                                <div className="flex justify-between text-zinc-500 text-[11px]">
-                                    <span>Round Off</span>
-                                    <span className="font-semibold">{roundOff > 0 ? `+${sym}${roundOff.toFixed(2)}` : `-${sym}${Math.abs(roundOff).toFixed(2)}`}</span>
-                                </div>
-                            )}
-
-                            <div className="h-px bg-zinc-200 my-1" />
-
-                            <div className="flex justify-between items-baseline pt-1">
-                                <span className="text-xs font-bold text-zinc-700 uppercase tracking-wider">Grand Total</span>
-                                <span className="text-xl font-bold text-zinc-900">{sym}{grandTotal.toLocaleString('en-IN')}</span>
-                            </div>
-                        </div>
-
-                        {/* Payment Method Selector */}
-                        <div className="grid grid-cols-3 gap-1.5 pt-1">
-                            {(['CASH', 'UPI', 'CARD'] as const).map(m => (
-                                <button
-                                    key={m}
-                                    onClick={() => setPaymentMethod(m)}
-                                    className={`py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all ${
-                                        paymentMethod === m ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
-                                    }`}
-                                >
-                                    {m}
-                                </button>
-                            ))}
-                        </div>
-
-                        {/* Customer Info (Name + Optional Mobile) */}
-                        <div className="space-y-1.5">
-                            <input
-                                type="text"
-                                placeholder="Customer Name (Optional)"
-                                value={customerName}
-                                onChange={(e) => setCustomerName(e.target.value)}
-                                className="w-full h-8 bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 text-xs font-medium outline-none focus:border-zinc-300"
-                            />
-                            <input
-                                type="tel"
-                                placeholder="Customer Mobile No. (Optional)"
-                                value={customerPhone}
-                                onChange={(e) => setCustomerPhone(e.target.value)}
-                                className="w-full h-8 bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 text-xs font-medium outline-none focus:border-zinc-300 font-mono"
-                            />
-                        </div>
-
-                        {/* Direct Bill & Print Button */}
-                        <button
-                            onClick={generateBill}
-                            disabled={billing || cart.length === 0 || isNegativeDiscount || isInvalidPercent || isExcessFlatDiscount || isNegativeGst}
-                            className="w-full py-3 bg-[#065F46] hover:bg-[#044E39] text-white font-bold text-xs rounded-lg tracking-wide transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-2xs"
-                        >
-                            {billing ? 'Generating Bill...' : `Print & Direct Bill (${sym}${grandTotal.toLocaleString('en-IN')})`}
-                        </button>
-                    </div>
-                )}
+            
+            {/* ── RIGHT: BILL SUMMARY & CART (DESKTOP) ── */}
+            <aside className="hidden md:flex flex-col w-72 lg:w-80 xl:w-96 bg-white border-l border-zinc-200/80 shrink-0">
+                <CartPanelContent
+                    table={table}
+                    cart={cart}
+                    cartCount={cartCount}
+                    sym={sym}
+                    subtotal={subtotal}
+                    discountType={discountType}
+                    setDiscountType={setDiscountType}
+                    discountVal={discountVal}
+                    setDiscountVal={setDiscountVal}
+                    discountAmount={discountAmount}
+                    enableGst={enableGst}
+                    setEnableGst={setEnableGst}
+                    customGstRate={customGstRate}
+                    setCustomGstRate={setCustomGstRate}
+                    isNegativeGst={isNegativeGst}
+                    isNegativeDiscount={isNegativeDiscount}
+                    isInvalidPercent={isInvalidPercent}
+                    isExcessFlatDiscount={isExcessFlatDiscount}
+                    gstAmount={gstAmount}
+                    cgstAmount={cgstAmount}
+                    sgstAmount={sgstAmount}
+                    roundOff={roundOff}
+                    grandTotal={grandTotal}
+                    paymentMethod={paymentMethod}
+                    setPaymentMethod={setPaymentMethod}
+                    customerName={customerName}
+                    setCustomerName={setCustomerName}
+                    customerPhone={customerPhone}
+                    setCustomerPhone={setCustomerPhone}
+                    billing={billing}
+                    saveOrder={saveOrder}
+                    handleResetCart={handleResetCart}
+                    addToCart={addToCart}
+                    updateQty={updateQty}
+                />
             </aside>
 
-            {/* MOBILE STICKY BAR */}
+            {/* ── MOBILE & TABLET FLOATING CHECKOUT BAR ── */}
             {cartCount > 0 && (
-                <div className="md:hidden fixed bottom-16 left-4 right-4 z-40 bg-zinc-900 text-white rounded-2xl p-4 shadow-xl flex items-center justify-between">
-                    <div>
-                        <p className="text-xs font-bold">{cartCount} Items Selected</p>
-                        <p className="text-base font-bold text-emerald-400">{sym}{grandTotal.toLocaleString('en-IN')}</p>
+                <div className="md:hidden fixed bottom-3 inset-x-3 max-w-md mx-auto z-50 bg-zinc-900 text-white rounded-2xl p-3 px-4 shadow-2xl flex items-center justify-between border border-zinc-800">
+                    <div onClick={() => setIsMobileCartOpen(true)} className="flex items-center gap-3 cursor-pointer select-none">
+                        <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-xs">
+                            {cartCount}
+                        </div>
+                        <div>
+                            <p className="text-xs font-semibold text-zinc-300">Table {table?.tableCode} • {cartCount} items</p>
+                            <p className="text-sm font-extrabold font-mono text-emerald-400">{sym}{grandTotal.toLocaleString('en-IN')}</p>
+                        </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                        <button
-                            onClick={handleResetCart}
-                            className="px-3 py-2 bg-rose-900/80 hover:bg-rose-900 text-rose-200 text-xs font-bold rounded-xl border border-rose-700/50"
-                        >
-                            Reset
-                        </button>
-                        <button
-                            onClick={generateBill}
-                            disabled={billing || isNegativeDiscount || isInvalidPercent || isExcessFlatDiscount || isNegativeGst}
-                            className="px-4 py-2.5 bg-[#065F46] text-white text-xs font-bold rounded-xl disabled:opacity-50"
-                        >
-                            {billing ? 'Processing...' : 'Direct Bill'}
-                        </button>
-                    </div>
+                    <button
+                        onClick={() => setIsMobileCartOpen(true)}
+                        className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs rounded-xl transition-all shadow-sm flex items-center gap-1.5"
+                    >
+                        <span>View Bill</span>
+                        <span>→</span>
+                    </button>
                 </div>
             )}
+
+            {/* ── MOBILE & TABLET SLIDE-UP BOTTOM SHEET ── */}
+            <AnimatePresence>
+                {isMobileCartOpen && (
+                    <div className="md:hidden fixed inset-0 z-50 flex flex-col justify-end">
+                        <motion.div
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            onClick={() => setIsMobileCartOpen(false)}
+                            className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+                        />
+                        <motion.div
+                            initial={{ y: '100%' }}
+                            animate={{ y: 0 }}
+                            exit={{ y: '100%' }}
+                            transition={{ type: 'spring', damping: 26, stiffness: 280 }}
+                            className="relative bg-white rounded-t-3xl max-h-[88vh] flex flex-col shadow-2xl z-10 overflow-hidden"
+                        >
+                            <CartPanelContent
+                                table={table}
+                                cart={cart}
+                                cartCount={cartCount}
+                                sym={sym}
+                                subtotal={subtotal}
+                                discountType={discountType}
+                                setDiscountType={setDiscountType}
+                                discountVal={discountVal}
+                                setDiscountVal={setDiscountVal}
+                                discountAmount={discountAmount}
+                                enableGst={enableGst}
+                                setEnableGst={setEnableGst}
+                                customGstRate={customGstRate}
+                                setCustomGstRate={setCustomGstRate}
+                                isNegativeGst={isNegativeGst}
+                                isNegativeDiscount={isNegativeDiscount}
+                                isInvalidPercent={isInvalidPercent}
+                                isExcessFlatDiscount={isExcessFlatDiscount}
+                                gstAmount={gstAmount}
+                    cgstAmount={cgstAmount}
+                                sgstAmount={sgstAmount}
+                                roundOff={roundOff}
+                                grandTotal={grandTotal}
+                                paymentMethod={paymentMethod}
+                                setPaymentMethod={setPaymentMethod}
+                                customerName={customerName}
+                                setCustomerName={setCustomerName}
+                                customerPhone={customerPhone}
+                                setCustomerPhone={setCustomerPhone}
+                                billing={billing}
+                                saveOrder={saveOrder}
+                                handleResetCart={handleResetCart}
+                                addToCart={addToCart}
+                                updateQty={updateQty}
+                                onClose={() => setIsMobileCartOpen(false)}
+                            />
+                        </motion.div>
+                    </div>
+                )}
+            </AnimatePresence>
+
+            {/* CUSTOM IN-APP RESET CONFIRMATION MODAL */}
+            <AnimatePresence>
+                {isResetModalOpen && (
+                    <div className="fixed inset-0 z-100 flex items-center justify-center p-4">
+                        <motion.div
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            onClick={() => setIsResetModalOpen(false)}
+                            className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+                        />
+                        <motion.div
+                            initial={{ scale: 0.95, opacity: 0, y: 10 }}
+                            animate={{ scale: 1, opacity: 1, y: 0 }}
+                            exit={{ scale: 0.95, opacity: 0, y: 10 }}
+                            className="relative bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl z-10 border border-zinc-200 text-center"
+                        >
+                            <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto mb-4 border border-rose-100">
+                                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                            </div>
+                            <h3 className="text-base font-bold text-zinc-900 mb-1">Clear Table {table?.tableCode}?</h3>
+                            <p className="text-xs text-zinc-500 mb-6 leading-relaxed">
+                                This will remove all selected dishes and cancel any active order for Table {table?.tableCode}.
+                            </p>
+                            <div className="flex items-center gap-2.5">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsResetModalOpen(false)}
+                                    className="flex-1 py-2.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-semibold rounded-xl transition-all cursor-pointer"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={confirmResetCart}
+                                    className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer"
+                                >
+                                    Clear & Reset
+                                </button>
+                            </div>
+                        </motion.div>
+                    </div>
+                )}
+            </AnimatePresence>
 
             <style jsx global>{`
                 .no-scrollbar::-webkit-scrollbar { display: none; }

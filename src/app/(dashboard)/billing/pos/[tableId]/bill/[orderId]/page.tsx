@@ -15,6 +15,7 @@ interface BillItem {
 
 interface BillData {
     id: string;
+    status?: string;
     billNo: string;
     invoiceNo: string;
     tableId: string;
@@ -103,6 +104,7 @@ export default function BillReceiptPage() {
 
                 setBill({
                     id: o.id,
+                    status: o.status,
                     billNo,
                     invoiceNo,
                     tableId: o.tableId || (tableId as string),
@@ -148,6 +150,41 @@ export default function BillReceiptPage() {
 
     const handlePrintAndSettle = async () => {
         if (!bill || isGenerating) return;
+
+        if (bill.status === 'CLOSED') {
+            setIsGenerating(true);
+            try {
+                PrintingService.printReceipt({
+                    businessName: bill.settings?.businessName || 'HOTELPRO ROYAL',
+                    gstin: bill.settings?.gstin,
+                    address: bill.settings?.address,
+                    billNo: bill.billNo,
+                    invoiceNo: bill.invoiceNo,
+                    date: new Date(bill.closedAt).toLocaleDateString() + ' ' + new Date(bill.closedAt).toLocaleTimeString(),
+                    tableNo: bill.tableCode,
+                    waiterName: bill.cashierName,
+                    customerName: bill.customerName,
+                    customerPhone: bill.customerPhone,
+                    items: bill.items.map(item => ({
+                        name: item.itemName,
+                        qty: item.quantity,
+                        price: item.priceSnapshot
+                    })),
+                    subtotal: bill.subtotal,
+                    discount: bill.discountAmount,
+                    gstAmount: bill.gstAmount,
+                    gstRate: bill.appliedGstRate,
+                    serviceCharge: bill.serviceChargeAmount,
+                    grandTotal: bill.grandTotal,
+                    paymentMethod: bill.paymentMethod,
+                    qrLink: 'https://hotel-pro-devionx.vercel.app'
+                });
+                setToast({ type: 'success', message: 'Receipt sent to printer' });
+            } finally {
+                setIsGenerating(false);
+            }
+            return;
+        }
         setIsGenerating(true);
         try {
             // 1. Instant 0.05s Direct Thermal Print (Zero Dialogs)
@@ -192,8 +229,16 @@ export default function BillReceiptPage() {
                     }
                 }
                 setSuccessBanner('✨ Bill Generated & Printed Successfully! Redirecting...');
+                // Clear ALL localStorage draft keys for this table
+                if (typeof window !== 'undefined') {
+                    Object.keys(localStorage).forEach(key => {
+                        if (key.startsWith('hotelpro_draft_cart_') || key.startsWith('hotelpro_draft_cust_')) {
+                            localStorage.removeItem(key);
+                        }
+                    });
+                }
                 setTimeout(() => {
-                    router.push('/billing/tables');
+                    router.replace('/billing/pos?settled=' + Date.now());
                 }, 1200);
             } else {
                 setToast({ type: 'error', message: data.error || 'Failed to save bill' });
@@ -435,35 +480,37 @@ export default function BillReceiptPage() {
                         </div>
                     </div>
 
-                    {/* ACTION BUTTONS: Single Primary Action */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2">
-                        <button
-                            onClick={handleEditBill}
-                            disabled={isGenerating}
-                            className="py-3 px-3 bg-white border border-zinc-300 hover:bg-zinc-50 text-zinc-800 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
-                        >
-                            <svg className="w-4 h-4 text-zinc-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                            </svg>
-                            <span>Edit Bill</span>
-                        </button>
+                    {/* ACTION BUTTONS: Context-Aware (Closed vs Pending) */}
+                    <div className={`grid grid-cols-1 ${bill?.status === 'CLOSED' ? 'sm:grid-cols-1' : 'sm:grid-cols-3'} gap-2.5 pt-2`}>
+                        {bill?.status !== 'CLOSED' && (
+                            <button
+                                onClick={handleEditBill}
+                                disabled={isGenerating}
+                                className="py-3 px-3 bg-white border border-zinc-300 hover:bg-zinc-50 text-zinc-800 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
+                            >
+                                <svg className="w-4 h-4 text-zinc-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                </svg>
+                                <span>Edit Bill</span>
+                            </button>
+                        )}
 
                         <button
                             onClick={handlePrintAndSettle}
                             disabled={isGenerating}
-                            className="sm:col-span-2 py-3 px-4 bg-[#065F46] hover:bg-[#044E39] disabled:bg-zinc-800 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-lg group cursor-pointer"
+                            className={`${bill?.status === 'CLOSED' ? 'w-full' : 'sm:col-span-2'} py-3 px-4 bg-[#065F46] hover:bg-[#044E39] disabled:bg-zinc-800 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-lg group cursor-pointer`}
                         >
                             {isGenerating ? (
                                 <>
                                     <div className="w-4 h-4 border-2 border-emerald-300 border-t-transparent rounded-full animate-spin" />
-                                    <span>Generating & Printing Bill...</span>
+                                    <span>Printing Receipt...</span>
                                 </>
                             ) : (
                                 <>
                                     <svg className="w-4 h-4 text-emerald-300 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
                                     </svg>
-                                    <span>Print & Settle Bill</span>
+                                    <span>{bill?.status === 'CLOSED' ? 'Print Thermal Receipt' : 'Print & Settle Bill'}</span>
                                 </>
                             )}
                         </button>

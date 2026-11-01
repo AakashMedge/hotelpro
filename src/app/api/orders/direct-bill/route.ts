@@ -108,6 +108,8 @@ export async function POST(req: NextRequest) {
             : Math.round(subtotal - calculatedDiscount + calculatedGst + serviceAmount);
 
         const existingOrderId = body.existingOrderId || body.orderId;
+        const isSaveOnly = body.saveOnly === true;
+        const targetStatus = isSaveOnly ? 'SERVED' : 'BILL_REQUESTED';
         let finalOrderId = '';
 
         if (existingOrderId) {
@@ -126,7 +128,7 @@ export async function POST(req: NextRequest) {
                     data: {
                         customerName: customerName || 'Walk-in Guest',
                         customerPhone: customerPhone || null,
-                        status: 'BILL_REQUESTED',
+                        status: targetStatus,
                         paymentMethod,
                         settledById: user.id,
                         subtotal,
@@ -161,6 +163,16 @@ export async function POST(req: NextRequest) {
         }
 
         if (!finalOrderId) {
+            // Before creating a new order, cancel any orphaned ghost orders on this table
+            await (db.order as any).updateMany({
+                where: {
+                    tableId,
+                    clientId: user.clientId,
+                    status: { notIn: ['CLOSED', 'CANCELLED'] },
+                },
+                data: { status: 'CANCELLED' },
+            }).catch(() => {}); // non-blocking cleanup
+
             // Create order in BILL_REQUESTED state (Preview state, NOT closed yet!)
             const order = await db.order.create({
                 data: {
@@ -168,7 +180,7 @@ export async function POST(req: NextRequest) {
                     tableId,
                     customerName: customerName || 'Walk-in Guest',
                     customerPhone: customerPhone || null,
-                    status: 'BILL_REQUESTED',
+                    status: targetStatus,
                     paymentMethod,
                     settledById: user.id,
                     subtotal,
@@ -192,7 +204,7 @@ export async function POST(req: NextRequest) {
             data: { status: 'ACTIVE' },
         });
 
-        return NextResponse.json({ success: true, orderId: finalOrderId, grandTotal: calculatedGrandTotal });
+        return NextResponse.json({ success: true, orderId: finalOrderId, grandTotal: calculatedGrandTotal, savedOnly: isSaveOnly });
 
     } catch (err: unknown) {
         const error = err as Error;

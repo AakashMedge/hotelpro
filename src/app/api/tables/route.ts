@@ -83,6 +83,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
                         customerName: true,
                         customerPhone: true,
                         status: true,
+                        grandTotal: true,
                         createdAt: true,
                         items: {
                             select: {
@@ -129,7 +130,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         });
 
         // Cache for 2 seconds, serve stale for 10 seconds while revalidating
-        response.headers.set('Cache-Control', 'private, s-maxage=2, stale-while-revalidate=10');
+        response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
 
         return response;
 
